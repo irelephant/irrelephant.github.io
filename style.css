@@ -1,139 +1,83 @@
-:root {
-    --paper: #eef1f4;
-    --ink: #14213d;
-    --muted: #55617a;
-    --line: #c7cfda;
-    --accent: #2b4eff;
-    --display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
-    --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #10151f;
-      --ink: #e8ecf3;
-      --muted: #9aa5ba;
-      --line: #2a3347;
-      --accent: #8aa0ff;
+// Leaflet RPG map. Markers and the content in the side panel come from the
+// <template data-loc> blocks in poc.html, so you only edit HTML to add a location.
+(() => {
+  // EDIT: your map image and its size in pixels.
+  const MAP = { src: 'assets/map.svg', w: 2000, h: 1400 };
+
+  const mapEl = document.getElementById('map'), stage = document.getElementById('stage');
+  const panel = document.getElementById('panel'), body = document.getElementById('panel-body');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Show problems on the page itself, not only in the console.
+  const fail = msg => {
+    const p = document.createElement('p');
+    p.className = 'map-error';
+    p.textContent = msg;
+    mapEl.append(p);
+  };
+  if (typeof L === 'undefined') return fail('The map library did not load. Check that leaflet.js sits next to poc.html.');
+
+  try {
+    const map = L.map(mapEl, { crs: L.CRS.Simple, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 2, minZoom: -4, attributionControl: false });
+    const bounds = [[0, 0], [MAP.h, MAP.w]];
+    map.setView([MAP.h / 2, MAP.w / 2], -1);   // layers only get drawn once the map has a view
+    const overlay = L.imageOverlay(MAP.src, bounds).addTo(map);
+    overlay.getElement().addEventListener('error', () => fail('Could not load the map image: ' + MAP.src));
+
+    // Fit the whole map once the container has its real size, then keep it correct whenever
+    // the size changes (window resize, or the panel opening and the map shrinking to half width).
+    let fitted = false;
+    new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+      if (!fitted && mapEl.clientWidth > 0) {
+        fitted = true;
+        map.fitBounds(bounds, { animate: false });
+        map.setMinZoom(map.getZoom() - 1);
+        map.setMaxBounds(L.latLngBounds(bounds).pad(0.3));
+      }
+    }).observe(mapEl);
+
+    let active = null, before = null;
+    const setActive = m => {
+      if (active) active.getElement().classList.remove('active');
+      active = m;
+      if (m) m.getElement().classList.add('active');
+    };
+
+    function openPanel(t, m) {
+      if (!stage.classList.contains('open')) before = { center: map.getCenter(), zoom: map.getZoom() };
+      setActive(m);
+      const h = document.createElement('h2');
+      h.id = 'panel-title';
+      h.textContent = t.dataset.title;
+      body.replaceChildren(h, t.content.cloneNode(true));
+      body.scrollTop = 0;
+      stage.classList.add('open');
+      requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+      setTimeout(() => map.panTo(m.getLatLng()), reduce ? 0 : 320);
     }
+    function closePanel() {
+      const m = active;
+      setActive(null);
+      stage.classList.remove('open');
+      if (m) m.getElement().focus({ preventScroll: true });
+      // Once the map is full width again, go back to the view the visitor had before.
+      if (before) setTimeout(() => map.setView(before.center, before.zoom), reduce ? 0 : 320);
+    }
+
+    // data-x / data-y are pixels from the top-left of your map image.
+    const icon = L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 28] });
+    document.querySelectorAll('template[data-loc]').forEach(t => {
+      const { title, x, y } = t.dataset;
+      L.marker([MAP.h - +y, +x], { icon, title, alt: title }).addTo(map)
+        .on('click', function () { openPanel(t, this); });
+    });
+
+    document.getElementById('close').addEventListener('click', closePanel);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && stage.classList.contains('open')) closePanel();
+    });
+  } catch (e) {
+    fail('The map could not start: ' + e.message);
   }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 400 1.0625rem/1.65 var(--body);
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--accent); text-underline-offset: 3px; }
-  a:hover { text-decoration-thickness: 2px; }
-  a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
-
-  /* Sidebar: the name is the one loud element */
-  h1 {
-    font: 800 clamp(3.2rem, 9vw, 5.4rem)/0.92 var(--display);
-    letter-spacing: -0.035em;
-    margin: 0 0 1.25rem;
-  }
-  .role { font: 500 1.25rem/1.3 var(--display); margin: 0 0 0.5rem; }
-  .intro { color: var(--muted); max-width: 30ch; margin: 0 0 2rem; }
-  nav ul, .links { list-style: none; margin: 0; padding: 0; }
-  nav li { margin: 0.2rem 0; }
-  nav a { color: var(--ink); text-decoration: none; border-bottom: 2px solid transparent; }
-  nav a:hover { border-bottom-color: var(--accent); }
-  .links { margin-top: 2rem; display: flex; gap: 1.25rem; flex-wrap: wrap; }
-
-  /* Main column */
-  section { padding-bottom: 3.5rem; }
-  h2 { font: 800 1.75rem/1.1 var(--display); letter-spacing: -0.02em; margin: 0 0 1.5rem; }
-  p { margin: 0 0 1rem; max-width: 62ch; }
-
-  /* Rows share one ruled structure: date | content */
-  .row {
-    display: grid;
-    grid-template-columns: 6.5rem 1fr;
-    gap: 0.5rem 1.5rem;
-    padding: 1.25rem 0;
-    border-top: 1px solid var(--line);
-  }
-  .row:last-child { border-bottom: 1px solid var(--line); }
-  .when { color: var(--muted); font-size: 0.95rem; padding-top: 0.2rem; }
-  .row h3 { font: 500 1.25rem/1.3 var(--display); margin: 0 0 0.35rem; }
-  .row h3 a { color: var(--ink); text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
-  .row p { color: var(--muted); margin-bottom: 0.5rem; }
-  .tags { color: var(--ink); font-size: 0.9rem; margin: 0; }
-  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
-
-  .contact a { font: 800 clamp(1.4rem, 4vw, 2rem)/1.2 var(--display); letter-spacing: -0.02em; }
-  footer { color: var(--muted); font-size: 0.9rem; margin-top: 1rem; }
-
-h1 a { color: inherit; text-decoration: none; }
-nav a[aria-current="page"] { border-bottom-color: var(--accent); font-weight: 500; }
-
-/* Story player */
-.stage { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); margin: 1.75rem 0; }
-.log { min-height: 12rem; max-height: 21rem; overflow-y: auto; padding: 1.25rem 0; }
-.ln { margin: 0 0 0.9rem; color: var(--muted); max-width: 60ch; }
-.ln.now { color: var(--ink); }
-.ln.pick { color: var(--accent); font: 500 1rem/1.5 var(--display); }
-.ln.end { color: var(--ink); font: 800 1.25rem/1.3 var(--display); }
-.ctl { border-top: 1px solid var(--line); padding: 0.75rem 0 1.25rem; min-height: 4.5rem; }
-.btn, .opt { font: 500 1rem/1.4 var(--body); cursor: pointer; }
-.btn { background: var(--accent); color: var(--paper); border: 0; padding: 0.65rem 1.4rem; border-radius: 3px; }
-.btn:hover { filter: brightness(1.12); }
-.opt { display: flex; gap: 1rem; align-items: baseline; position: relative; overflow: hidden; width: 100%;
-  text-align: left; background: none; color: var(--ink); border: 0; border-top: 1px solid var(--line); padding: 0.85rem 0.25rem; }
-.opt:first-child { border-top: 0; }
-.opt:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.opt .n { color: var(--muted); min-width: 1ch; }
-.opt .cd { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; }
-.opt .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); }
-:is(.btn, .opt, .tools button):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.tools { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.75rem 0;
-  border-top: 1px solid var(--line); font-size: 0.9rem; color: var(--muted); }
-.tools button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
-details { margin-top: 1.5rem; }
-summary { cursor: pointer; }
-pre { overflow-x: auto; white-space: pre; font-size: 0.85rem; line-height: 1.5; border-left: 3px solid var(--line); padding: 0.5rem 1rem; }
-
-.new { margin-left: 0.5rem; font-size: 0.85rem; color: var(--accent); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* Navbar */
-.topbar { position: sticky; top: 0; z-index: 2000; display: flex; align-items: center; justify-content: space-between;
-  flex-wrap: wrap; gap: 0.5rem 2rem; padding: 0.85rem 1.5rem; background: var(--paper); border-bottom: 1px solid var(--line); }
-.brand { font: 800 1.4rem/1 var(--display); letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
-.topbar nav ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
-.topbar nav li { margin: 0; }
-
-/* Text pages */
-.page { max-width: 760px; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
-.hero { padding-bottom: 3.5rem; }
-.hero .intro { max-width: 36ch; }
-.pt { font: 800 clamp(2rem, 6vw, 3rem)/1 var(--display); letter-spacing: -0.03em; margin: 0 0 1.25rem; }
-
-/* Map page: map on the left, content panel slides in from the right */
-body.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
-body.app .topbar { position: static; flex: none; }
-.mapstage { position: relative; z-index: 0; flex: 1; min-height: 0; overflow: hidden; }
-#map { position: absolute; top: 0; left: 0; bottom: 0; right: 0; background: #b9cfdc; transition: right 0.3s ease; }
-.mapstage.open #map { right: 50%; }
-.panel { position: absolute; z-index: 1100; top: 0; right: 0; bottom: 0; width: 50%; display: flex; flex-direction: column;
-  background: var(--paper); border-left: 2px solid var(--ink); transform: translateX(100%); visibility: hidden;
-  transition: transform 0.3s ease, visibility 0s 0.3s; }
-.mapstage.open .panel { transform: none; visibility: visible; transition: transform 0.3s ease, visibility 0s; }
-.panel:focus { outline: none; }
-.panel-body { flex: 1; overflow-y: auto; padding: 3.5rem 2.5rem 2.5rem; }
-.panel-body h2 { margin-top: 0; }
-.panel-body img { max-width: 100%; height: auto; }
-.close { position: absolute; top: 0.9rem; right: 0.9rem; z-index: 1; width: 2.5rem; height: 2.5rem; display: grid; place-items: center;
-  font: 400 1.75rem/1 var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
-.close:hover { border-color: var(--ink); }
-.close:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.pin span { display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; background: var(--accent);
-  border: 4px solid var(--paper); box-shadow: 0 0 0 2px var(--ink); transition: transform 0.15s; }
-.pin:hover span, .pin.active span { transform: scale(1.25); }
-.pin.active span { background: var(--ink); }
-.pin:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 50%; }
-@media (max-width: 700px) { .panel { width: 100%; } .mapstage.open #map { right: 0; } .panel-body { padding: 3.5rem 1.5rem 2rem; } }
-@media (prefers-reduced-motion: reduce) { #map, .panel, .pin span { transition: none !important; } }
+})();
