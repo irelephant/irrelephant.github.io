@@ -10,6 +10,12 @@
   //   'always'    - centres the marker, and returns to the previous view when the panel closes
   const RECENTER = 'never';
 
+  // Zoom animation:
+  //   false - the map jumps straight to the new zoom, so the map image and the markers always move
+  //           together (no lag or jumping, whatever the computer)
+  //   true  - smooth animated zoom
+  const SMOOTH_ZOOM = false;
+
   const mapEl = document.getElementById('map'), stage = document.getElementById('stage');
   const panel = document.getElementById('panel'), body = document.getElementById('panel-body');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,7 +30,8 @@
   if (typeof L === 'undefined') return fail('The map library did not load. Check that leaflet.js sits next to poc.html.');
 
   try {
-    const map = L.map(mapEl, { crs: L.CRS.Simple, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 2, minZoom: -4, attributionControl: false });
+    const map = L.map(mapEl, { crs: L.CRS.Simple, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 2, minZoom: -4, attributionControl: false,
+      zoomAnimation: SMOOTH_ZOOM, markerZoomAnimation: SMOOTH_ZOOM });
     const bounds = [[0, 0], [MAP.h, MAP.w]];
     map.setView([MAP.h / 2, MAP.w / 2], -1);   // layers only get drawn once the map has a view
     const overlay = L.imageOverlay(MAP.src, bounds).addTo(map);
