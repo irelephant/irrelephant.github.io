@@ -14,7 +14,7 @@
   //   false - the map jumps straight to the new zoom, so the map image and the markers always move
   //           together (no lag or jumping, whatever the computer)
   //   true  - smooth animated zoom
-  const SMOOTH_ZOOM = false;
+  const SMOOTH_ZOOM = true;
 
   const mapEl = document.getElementById('map'), stage = document.getElementById('stage');
   const panel = document.getElementById('panel'), body = document.getElementById('panel-body');
