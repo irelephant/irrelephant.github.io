@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- EDIT: page title and description (shown in browser tab and search results) -->
+<title>Alex Rivera – Dialog</title>
+<meta name="description" content="Portfolio of Alex Rivera, a web developer who builds fast, accessible websites.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Instrument+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="dialog">
+<header class="topbar">
+  <!-- EDIT: your name -->
+  <a class="brand" href="index.html">Alex Rivera</a>
+  <nav aria-label="Pages"><ul id="menu"></ul><noscript><ul><li><a href="index.html">Home</a></li><li><a href="dialog.html">Dialog</a></li><li><a href="ttrpg.html">TTRPG</a></li><li><a href="poc.html">PoC</a></li></ul></noscript></nav>
+</header>
+<main class="page">
+    <section data-story="stories/dungeon.ink">
+      <h1 class="pt">Dungeon dialogue</h1>
+      <p>A short branching story written in <a href="https://www.inklestudios.com/ink/">Ink</a>. Click through the lines and make your choices. Some choices are timed: if you don't pick, the highlighted default is chosen for you. You can also press 1, 2 or 3 to choose.</p>
+      <div class="stage" role="region" aria-label="Interactive story">
+        <div id="log" class="log" aria-live="polite"></div>
+        <div id="ctl" class="ctl"></div>
+        <div class="tools">
+          <label><input type="checkbox" id="auto" checked> Auto-select timed choices</label>
+          <button type="button" id="restart">Restart</button>
+        </div>
+      </div>
+      <noscript><p>This story needs JavaScript to run.</p></noscript>
+      <p>The story is a plain Ink file, <a href="stories/dungeon.ink">stories/dungeon.ink</a>, which the page loads and compiles with <a href="https://github.com/y-lohse/inkjs">inkjs</a>.</p>
+      <details><summary>Show the Ink source</summary><pre id="src"></pre></details>
+    </section>
+</main>
+<script src="site.js"></script>
+<script src="ink-full.js"></script>
+<script src="dialog.js"></script>
+</body>
+</html>

@@ -1,111 +1,116 @@
-// Functions the page provides (see dialog.js). Example use inside a choice: ~ unlock("page-key")
-// (only pages marked locked:true in site.js can be unlocked; none are at the moment).
-EXTERNAL unlock(page)
+// Plays an Ink story (compiled in the browser by inkjs) with click-through lines,
+// choice buttons and optional timed default choices.
+(() => {
+  const $ = s => document.querySelector(s);
+  const storyUrl = $('[data-story]').dataset.story;   // set in dialog.html
+  const log = $('#log'), ctl = $('#ctl'), auto = $('#auto');
+  let story, timer;
 
-VAR courage = 0
-VAR has_torch = false
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const fmt = s => esc(s).replace(/\[(\/?)i\]/g, '<$1em>').replace(/\[(\/?)b\]/g, '<$1strong>');
 
-// Choice tags: "#default" auto-selects that choice after 5 seconds; "#default:3" after 3.
--> start
+  function add(html, cls) {
+    log.querySelectorAll('.now').forEach(x => x.classList.remove('now'));
+    const p = document.createElement('p');
+    p.className = 'ln now ' + (cls || '');
+    p.innerHTML = html;
+    log.append(p);
+    log.scrollTop = log.scrollHeight;
+  }
+  function button(label, cls, fn) {
+    const b = document.createElement('button');
+    b.className = cls; b.textContent = label; b.onclick = fn;
+    return b;
+  }
+  const nextLine = () => {
+    while (story.canContinue) { const t = story.Continue().trim(); if (t) return t; }
+    return null;
+  };
 
-=== start ===
-You stand at the entrance to a crumbling dungeon.
+  function step() {
+    clearInterval(timer);
+    ctl.replaceChildren();
+    const t = nextLine();
+    if (t !== null) add(fmt(t));
+    if (story.canContinue) {
+      const b = button('Continue', 'btn', step);
+      ctl.append(b); b.focus({ preventScroll: true });
+    } else if (story.currentChoices.length) {
+      let def;
+      story.currentChoices.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.className = 'opt';
+        b.innerHTML = '<span class="n">' + (i + 1) + '</span><span>' + fmt(c.text) + '</span>';
+        b.onclick = () => pick(c);
+        ctl.append(b);
+        for (const tag of c.tags || []) {
+          const m = tag.match(/^default(?:\s*:\s*(\d+(?:\.\d+)?))?$/);
+          if (m) def = { c, b, secs: m[1] ? +m[1] : 5 };
+        }
+      });
+      if (def && auto.checked) countdown(def);
+    } else {
+      add('The end.', 'end');
+      const b = button('Play again', 'btn', start);
+      ctl.append(b); b.focus({ preventScroll: true });
+    }
+  }
+  function pick(c) {
+    clearInterval(timer);
+    add('› ' + fmt(c.text), 'pick');
+    story.ChooseChoiceIndex(c.index);
+    step();
+  }
+  function countdown({ c, b, secs }) {
+    const bar = document.createElement('i'), cd = document.createElement('span');
+    bar.className = 'bar'; cd.className = 'cd'; cd.setAttribute('aria-hidden', 'true');
+    b.append(cd, bar);
+    const total = secs * 1000, end = Date.now() + total;
+    timer = setInterval(() => {
+      const left = end - Date.now();
+      if (left <= 0) return pick(c);
+      bar.style.width = (left / total * 100) + '%';
+      cd.textContent = Math.ceil(left / 1000) + 's';
+    }, 100);
+  }
 
-A cold wind hisses from inside. Something stirs in the dark.
+  async function start() {
+    clearInterval(timer);
+    log.replaceChildren(); ctl.replaceChildren();
+    let source;
+    try {
+      // Re-read the file every time, so edits show up when you press Restart.
+      const res = await fetch(storyUrl, { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      source = await res.text();
+    } catch (e) {
+      add('Could not load ' + esc(storyUrl) + ' (' + esc(e.message) + '). Open this page through a web server or your GitHub Pages address, not as a file from your disk.', 'pick');
+      return;
+    }
+    $('#src').textContent = source.trim();
+    const errors = [];
+    try {
+      story = new inkjs.Compiler(source, { errorHandler: m => errors.push(m) }).Compile();
+    } catch (e) { errors.push(e.message); }
+    if (errors.length || !story) {
+      add('The story could not be compiled:', 'pick');
+      errors.forEach(m => add(esc(m), ''));
+      return;
+    }
+    story.onError = m => add(esc(String(m)), '');
+    // Ink calls these through "EXTERNAL name(args)" in story.ink. Only bind what you want stories to do.
+    story.BindExternalFunction('unlock', page => window.Site.unlock(page), false);
+    step();
+  }
 
-+ [Steel yourself and enter]
-    ~ courage += 1
-    You clench your fists and step into the darkness.
-    -> first_chamber
-+ [Hesitate at the threshold #default]
-    You freeze. Your legs carry you forward almost by reflex.
-    -> corridor
-
-=== first_chamber ===
-The air is damp. Water drips somewhere ahead.
-
-A torch flickers in a wall bracket. Deeper in, you hear a low growl.
-
-+ [Grab the torch]
-    ~ has_torch = true
-    You pull the torch free. Shadows leap across the walls.
-    -> corridor
-+ [Rush toward the growl]
-    ~ courage += 1
-    You charge blindly into the dark.
-    -> corridor
-+ [Stand still, listening #default:3]
-    You hold your breath. The growl fades. Was it just the wind?
-    -> corridor
-
-=== corridor ===
-{ has_torch:
-    Your torch reveals an ancient hallway lined with cracked murals.
-- else:
-    You feel your way along the cold stone walls.
-}
-
-A fork in the passage. Left, the air feels warmer. Right, a faint glow.
-
-+ [Go left, toward warmth]
-    -> left_path
-+ [Go right, toward the glow #default:4]
-    You follow the strange light.
-    -> right_path
-
-=== left_path ===
-The passage opens into a small chamber. An old campfire, long dead.
-
-Someone was here before you.
-
-Scratched into the wall: [i]"DON'T TRUST THE LIGHT."[/i]
-
-{ has_torch:
-    Your torch crackles. You eye it nervously.
-}
-
--> final_room
-
-=== right_path ===
-The glow comes from luminous mushrooms clinging to the ceiling.
-
-Beautiful. Alien.
-
-{ courage >= 2:
-    You feel brave enough to pick one. It pulses warmly in your hand.
-- else:
-    You admire them from a distance and move on.
-}
-
--> final_room
-
-=== final_room ===
-Both paths converge at a vast underground door, half-open.
-
-Beyond it: silence. And somehow, sunlight.
-
-+ [Step through]
-    ~ courage += 1
-    You walk into the light.
-    -> ending
-+ [Turn back #default:2]
-    You hesitate too long. The door groans shut behind you, pushing you forward.
-    -> ending
-
-=== ending ===
-{
-- courage >= 3:
-    You emerge into an open meadow, blinking in the sun. You crossed the dungeon on your own terms.
-- courage >= 1:
-    You stumble out into daylight. Shaken, but through.
-- else:
-    The dungeon carried you to the other side. You're not sure you made a single real choice.
-}
-
-The wind is warm out here.
-
-{ has_torch:
-    You drop the torch in the grass. You don't need it anymore.
-}
-
--> END
+  auto.onchange = () => {
+    if (!auto.checked) { clearInterval(timer); ctl.querySelectorAll('.bar,.cd').forEach(x => x.remove()); }
+  };
+  $('#restart').onclick = start;
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const opts = ctl.querySelectorAll('.opt'), n = parseInt(e.key, 10);
+    if (n >= 1 && n <= opts.length) opts[n - 1].click();
+  });
+  start();
+})();
