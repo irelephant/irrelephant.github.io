@@ -1,0 +1,69 @@
+// Leaflet RPG map. Markers and the content in the side panel come from the
+// <template data-loc> blocks in poc.html, so you only edit HTML to add a location.
+(() => {
+  // EDIT: your map image and its size in pixels.
+  const MAP = { src: 'assets/map.svg', w: 2000, h: 1400 };
+
+  const mapEl = document.getElementById('map'), stage = document.getElementById('stage');
+  const panel = document.getElementById('panel'), body = document.getElementById('panel-body');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const map = L.map(mapEl, { crs: L.CRS.Simple, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 2, minZoom: -4, attributionControl: false });
+  const bounds = [[0, 0], [MAP.h, MAP.w]];
+  L.imageOverlay(MAP.src, bounds).addTo(map);
+  map.setView([MAP.h / 2, MAP.w / 2], -1);
+
+  // Fit the whole map once the container has its real size, then keep it correct whenever
+  // the size changes (window resize, or the panel opening and the map shrinking to half width).
+  let fitted = false;
+  new ResizeObserver(() => {
+    map.invalidateSize({ animate: false });
+    if (!fitted && mapEl.clientWidth > 0) {
+      fitted = true;
+      map.fitBounds(bounds, { animate: false });
+      map.setMinZoom(map.getZoom() - 1);
+      map.setMaxBounds(L.latLngBounds(bounds).pad(0.3));
+    }
+  }).observe(mapEl);
+
+  let active = null, before = null;
+  const setActive = m => {
+    if (active) active.getElement().classList.remove('active');
+    active = m;
+    if (m) m.getElement().classList.add('active');
+  };
+
+  function openPanel(t, m) {
+    if (!stage.classList.contains('open')) before = { center: map.getCenter(), zoom: map.getZoom() };
+    setActive(m);
+    const h = document.createElement('h2');
+    h.id = 'panel-title';
+    h.textContent = t.dataset.title;
+    body.replaceChildren(h, t.content.cloneNode(true));
+    body.scrollTop = 0;
+    stage.classList.add('open');
+    requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+    setTimeout(() => map.panTo(m.getLatLng()), reduce ? 0 : 320);
+  }
+  function closePanel() {
+    const m = active;
+    setActive(null);
+    stage.classList.remove('open');
+    if (m) m.getElement().focus({ preventScroll: true });
+    // Once the map is full width again, go back to the view the visitor had before.
+    if (before) setTimeout(() => map.setView(before.center, before.zoom), reduce ? 0 : 320);
+  }
+
+  // data-x / data-y are pixels from the top-left of your map image.
+  const icon = L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 28] });
+  document.querySelectorAll('template[data-loc]').forEach(t => {
+    const { title, x, y } = t.dataset;
+    L.marker([MAP.h - +y, +x], { icon, title, alt: title }).addTo(map)
+      .on('click', function () { openPanel(t, this); });
+  });
+
+  document.getElementById('close').addEventListener('click', closePanel);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && stage.classList.contains('open')) closePanel();
+  });
+})();
