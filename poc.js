@@ -1,96 +1,92 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- EDIT: page title and description (shown in browser tab and search results) -->
-<title>Alex Rivera – Web developer</title>
-<meta name="description" content="Portfolio of Alex Rivera, a web developer who builds fast, accessible websites.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
-<link rel="stylesheet" href="style.css">
-</head>
-<body data-page="home">
-<header class="topbar">
-  <!-- EDIT: your name -->
-  <a class="brand" href="index.html">Alex Rivera</a>
-  <nav aria-label="Pages"><ul id="menu"></ul><noscript><ul><li><a href="index.html">Home</a></li><li><a href="dialog.html">Dialog</a></li><li><a href="ttrpg.html">TTRPG</a></li><li><a href="poc.html">PoC</a></li></ul></noscript></nav>
-</header>
-<main class="page">
-    <section class="hero">
-      <!-- EDIT: your name, role, intro and links -->
-      <h1>Alex Rivera</h1>
-      <p class="role">Web developer</p>
-      <p class="intro">I build fast, accessible websites for small teams and independent businesses.</p>
-      <ul class="links">
-        <li><a href="https://github.com/your-username">GitHub</a></li>
-        <li><a href="https://www.linkedin.com/in/your-username">LinkedIn</a></li>
-        <li><a href="mailto:you@example.com">Email</a></li>
-      </ul>
-    </section>
+// Leaflet RPG map. Markers and the content in the side panel come from the
+// <template data-loc> blocks in poc.html, so you only edit HTML to add a location.
+(() => {
+  // EDIT: your map image and its size in pixels.
+  const MAP = { src: 'assets/map.svg', w: 2000, h: 1400 };
 
-    <section id="about">
-      <h2>About</h2>
-      <!-- EDIT: two or three short paragraphs about you -->
-      <p>I'm a developer based in Lisbon with five years of experience turning rough ideas into reliable websites. I care about performance, clear writing, and interfaces that work for everyone.</p>
-      <p>Outside of work I contribute to open-source tools and take long bike rides.</p>
-    </section>
+  // What the map does when you click a marker:
+  //   'never'     - the view never moves (default)
+  //   'if-hidden' - moves only as far as needed if the marker would end up out of sight
+  //   'always'    - centres the marker, and returns to the previous view when the panel closes
+  const RECENTER = 'never';
 
-    <section id="projects">
-      <h2>Projects</h2>
-      <!-- EDIT: copy/paste a .row block for each project -->
-      <article class="row">
-        <div class="when">2025</div>
-        <div>
-          <h3><a href="dialog.html">Dungeon dialogue</a></h3>
-          <p>A branching story with timed choices, written in Ink and playable in the browser. The script lives in its own .ink file.</p>
-          <p class="tags">Ink, inkjs, JavaScript</p>
-        </div>
-      </article>
-      <article class="row">
-        <div class="when">2024</div>
-        <div>
-          <h3><a href="https://github.com/your-username/project-two">Project Two</a></h3>
-          <p>Describe the problem you solved and your role in solving it.</p>
-          <p class="tags">Python, Flask, PostgreSQL</p>
-        </div>
-      </article>
-      <article class="row">
-        <div class="when">2023</div>
-        <div>
-          <h3><a href="https://github.com/your-username/project-three">Project Three</a></h3>
-          <p>Link to a live demo if you have one. Recruiters click those first.</p>
-          <p class="tags">React, TypeScript</p>
-        </div>
-      </article>
-    </section>
+  const mapEl = document.getElementById('map'), stage = document.getElementById('stage');
+  const panel = document.getElementById('panel'), body = document.getElementById('panel-body');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    <section id="experience">
-      <h2>Experience</h2>
-      <!-- EDIT: your roles, newest first -->
-      <article class="row">
-        <div class="when">2023–now</div>
-        <div>
-          <h3>Frontend developer, Company Name</h3>
-          <p>One or two sentences on what you own and what you've shipped.</p>
-        </div>
-      </article>
-      <article class="row">
-        <div class="when">2021–2023</div>
-        <div>
-          <h3>Junior developer, Previous Company</h3>
-          <p>What you learned and built there.</p>
-        </div>
-      </article>
-    </section>
+  // Show problems on the page itself, not only in the console.
+  const fail = msg => {
+    const p = document.createElement('p');
+    p.className = 'map-error';
+    p.textContent = msg;
+    mapEl.append(p);
+  };
+  if (typeof L === 'undefined') return fail('The map library did not load. Check that leaflet.js sits next to poc.html.');
 
-    <section id="contact" class="contact">
-      <h2>Contact</h2>
-      <p>Open to freelance projects and full-time roles. The quickest way to reach me is email.</p>
-      <a href="mailto:you@example.com">you@example.com</a>
-      <footer>© 2026 Alex Rivera</footer>
-    </section>
-  
-</main>
-<script src="site.js"></script>
-</body>
-</html>
+  try {
+    const map = L.map(mapEl, { crs: L.CRS.Simple, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 2, minZoom: -4, attributionControl: false });
+    const bounds = [[0, 0], [MAP.h, MAP.w]];
+    map.setView([MAP.h / 2, MAP.w / 2], -1);   // layers only get drawn once the map has a view
+    const overlay = L.imageOverlay(MAP.src, bounds).addTo(map);
+    overlay.getElement().addEventListener('error', () => fail('Could not load the map image: ' + MAP.src + '. Check that the file exists with exactly this name and capitalisation (GitHub Pages is case-sensitive).'));
+
+    // Fit the whole map once the container has its real size, then keep it correct whenever
+    // the size changes (window resize, or the panel opening and the map shrinking to half width).
+    let fitted = false;
+    new ResizeObserver(() => {
+      map.invalidateSize({ animate: false, pan: RECENTER === 'always' });
+      if (!fitted && mapEl.clientWidth > 0) {
+        fitted = true;
+        map.fitBounds(bounds, { animate: false });
+        map.setMinZoom(map.getZoom() - 1);
+        map.setMaxBounds(L.latLngBounds(bounds).pad(0.3));
+      }
+    }).observe(mapEl);
+
+    let active = null, before = null;
+    const setActive = m => {
+      if (active) active.getElement().classList.remove('active');
+      active = m;
+      if (m) m.getElement().classList.add('active');
+    };
+
+    function openPanel(t, m) {
+      if (!stage.classList.contains('open')) before = { center: map.getCenter(), zoom: map.getZoom() };
+      setActive(m);
+      const h = document.createElement('h2');
+      h.id = 'panel-title';
+      h.textContent = t.dataset.title;
+      body.replaceChildren(h, t.content.cloneNode(true));
+      body.scrollTop = 0;
+      stage.classList.add('open');
+      requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+      setTimeout(() => {
+        if (RECENTER === 'always') map.panTo(m.getLatLng());
+        else if (RECENTER === 'if-hidden') map.panInside(m.getLatLng(), { padding: [48, 48] });
+      }, reduce ? 0 : 320);
+    }
+    function closePanel() {
+      const m = active;
+      setActive(null);
+      stage.classList.remove('open');
+      if (m) m.getElement().focus({ preventScroll: true });
+      // Once the map is full width again, go back to the view the visitor had before.
+      if (before && RECENTER === 'always') setTimeout(() => map.setView(before.center, before.zoom), reduce ? 0 : 320);
+    }
+
+    // data-x / data-y are pixels from the top-left of your map image.
+    const icon = L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 28] });
+    document.querySelectorAll('template[data-loc]').forEach(t => {
+      const { title, x, y } = t.dataset;
+      L.marker([MAP.h - +y, +x], { icon, title, alt: title }).addTo(map)
+        .on('click', function () { openPanel(t, this); });
+    });
+
+    document.getElementById('close').addEventListener('click', closePanel);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && stage.classList.contains('open')) closePanel();
+    });
+  } catch (e) {
+    fail('The map could not start: ' + e.message);
+  }
+})();
