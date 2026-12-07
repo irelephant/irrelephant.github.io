@@ -87,6 +87,11 @@
       add('Could not load ' + esc(storyUrl) + ' (' + esc(e.message) + '). Open this page through a web server or your GitHub Pages address, not as a file from your disk.', 'pick');
       return;
     }
+    if (/^\s*</.test(source)) {
+      // Ink never starts with "<". This is usually HTML or an image saved under the wrong name.
+      add(esc(storyUrl) + ' does not look like an Ink story: it starts with "&lt;", like HTML or SVG. Check that the file in your repo contains your story.', 'pick');
+      return;
+    }
     $('#src').textContent = source.trim();
     const errors = [];
     try {
